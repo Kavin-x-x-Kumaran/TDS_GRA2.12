@@ -1,33 +1,49 @@
-import pandas as pd
+import csv
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 
-# Load the data into a list of dictionaries immediately
-df = pd.read_csv("q-fastapi.csv")
-# This creates a list like: [{"studentId": 1, "class": "1A"}, ...]
-students_data = df.to_dict(orient="records")
-
 app = FastAPI()
 
+# 1. Enable CORS for all origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],      # Allows all origins
+    allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["GET"],    # We only need to allow GET requests
-    allow_headers=["*"],      # Allows all headers
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
+# 2. Load the data using the built-in CSV module
+# This guarantees that 'studentId' is correctly formatted as an Integer
+students_data = []
+try:
+    with open("q-fastapi.csv", mode="r", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            students_data.append({
+                "studentId": int(row["studentId"]), # Strictly convert to integer
+                "class": row["class"]
+            })
+except FileNotFoundError:
+    print("Error: 'q-fastapi.csv' not found.")
+
+# 3. Define the /api endpoint
 @app.get("/api")
-def get_students(student_class: Optional[List[str]] = Query(None, alias="class")):
-    # If no class is specified, return all students
-    if not student_class:
+def get_students(classes: Optional[List[str]] = Query(None, alias="class")):
+    """
+    Returns student data wrapped in a dictionary under the 'students' key.
+    Supports multiple 'class' query params: /api?class=1A&class=1B
+    """
+    # If no 'class' parameter is provided, return all students
+    if not classes:
         return {"students": students_data}
     
-    # Filter students who belong to any of the classes in the list
-    filtered_students = [
+    # Filter: Return student if their class is in the requested list
+    filtered = [
         s for s in students_data 
-        if str(s["class"]) in student_class
+        if s["class"] in classes
     ]
     
-    return {"students": filtered_students}
+    # Returning an OBJECT with the "students" key to fix the Type Mismatch
+    return {"students": filtered}
